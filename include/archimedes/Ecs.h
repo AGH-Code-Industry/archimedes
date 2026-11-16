@@ -12,6 +12,7 @@
 #include "ecs/EntitySpecs.h"
 #include "ecs/EntityTraits.h"
 #include "ecs/SparseSet.h"
+#include "ecs/GlobalDomain.h"
 #include "ecs/view/ViewFwd.h"
 //
 #include "ecs/view/View.h"
