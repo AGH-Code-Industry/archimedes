@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cmath>
 
@@ -17,6 +17,9 @@ struct GlyphData {
 		float top = std::nan("");
 		float right = std::nan("");
 		float bottom = std::nan("");
+
+		float width = std::nan("");
+		float height = std::nan("");
 	};
 
 	/// @brief Glyph bounds relative to base
