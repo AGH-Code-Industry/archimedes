@@ -153,7 +153,6 @@ void TestApp::init() {
 		auto&& c = e.addComponent<scene::components::MeshComponent>(
 			textBuilder.face(face).text(tekst).lineWidth(boxSize / fontSize).build(camera)
 		);
-		e.addComponent(textBuilder._processText());
 	}
 }
 
