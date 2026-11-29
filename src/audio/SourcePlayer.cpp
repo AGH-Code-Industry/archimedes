@@ -5,12 +5,9 @@
 namespace arch::audio {
 
 
-void SourcePlayer::_loadClip(std::string_view path){
-	// TODO:
-	// send source id to the clip/sound bank (so it will store how many use it)
-	// load data from clip to the source
-	// (unloading will also use the id, the sound bank will manage the clips so none can be unloaded during playback)
-	// (also the asset manager will store audio files instead of clips, probably)
+void SourcePlayer::_loadClip(const std::string& path){
+	u32 alBuffer = _soundBank->getClip(path)->getBuffer();
+	alCall(alSourcei, _source, AL_BUFFER, alBuffer);
 }
 
 void SourcePlayer::_updateParamsFromComponent(const AudioSourceComponent& source){
@@ -27,18 +24,29 @@ void SourcePlayer::_updateParamsFromComponent(const AudioSourceComponent& source
 	alCall(alSourcef, _source, AL_MAX_GAIN, source.maxGain);
 }
 
-void SourcePlayer::clean() {
-	_clipPath = "";
-	AudioSourceComponent defaultSource{};
-	_updateParamsFromComponent(defaultSource);
+void SourcePlayer::update(const AudioSourceComponent& source) {
+	_updateParamsFromComponent(source);
+	if(source.path != _clipPath){
+		stop();
+		_loadClip(source.path);
+		_clipPath = source.path;
+		play();
+		if(!_isUsed){
+			_isUsed = true;
+		}
+	}
 }
 
-void SourcePlayer::update(const AudioSourceComponent& source) {
-	if (source.path != _clipPath) {
-		throw AudioException("Clip path shouldn't be changed during playback");
+void SourcePlayer::update(
+	const AudioSourceComponent& source,
+	const scene::components::TransformComponent& transform
+) {
+	update(source);
+	alCall(alSource3f, _source, AL_POSITION, transform.position.x, transform.position.y, 0.0f);
+	if (source.isDirectional) {
+		float3 direction = transform.rotation * float3(0.0f, 1.0f, 0.0f);
+		alCall(alSource3f, _source, AL_DIRECTION, direction.x, direction.y, 0.0f);
 	}
-	_updateParamsFromComponent(source);
-
 }
 
 void SourcePlayer::update(
@@ -46,21 +54,24 @@ void SourcePlayer::update(
 	const scene::components::TransformComponent& transform,
 	const physics::RigidBodyComponent& moveable
 ) {
-	update(source);
-	alCall(alSource3f, _source, AL_POSITION, transform.position.x, transform.position.y, 0.0f);
+	update(source, transform);
 	alCall(alSource3f, _source, AL_VELOCITY, moveable.linearVelocity.x, moveable.linearVelocity.y, 0.0f);
-	if (source.isDirectional) {
-		float3 direction = transform.rotation * float3(0.0f, 1.0f, 0.0f);
-		alCall(alSource3f, _source, AL_DIRECTION, direction.x, direction.y, 0.0f);
-	}
 }
 
-void SourcePlayer::stopPlaying() {
+void SourcePlayer::stop() {
 	alCall(alSourceStop, _source);
+	_clipPath = "";
+	AudioSourceComponent defaultSource{};
+	_updateParamsFromComponent(defaultSource);
+	_isUsed = false;
 }
 
-void SourcePlayer::pausePlaying() {
+void SourcePlayer::pause() {
 	alCall(alSourcePause, _source);
+}
+
+void SourcePlayer::play(){
+	alCall(alSourcePlay, _source);
 }
 
 void SourcePlayer::initialize(SoundBank* soundBank) {
@@ -69,7 +80,10 @@ void SourcePlayer::initialize(SoundBank* soundBank) {
 }
 
 SourcePlayer::~SourcePlayer() {
-	_soundBank = nullptr;
 	alCall(alDeleteSources, 1, &_source);
+}
+
+bool SourcePlayer::isUsed() const {
+	return _isUsed;
 }
 } // namespace arch::audio

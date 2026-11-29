@@ -51,5 +51,7 @@ public:
 	/// @see _isLoaded
 	/// @return True if clip is now loaded, false otherwise.
 	bool getIsLoaded() const;
+
+	u32 getBuffer() const;
 };
 } // namespace arch::audio

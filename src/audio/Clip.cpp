@@ -36,7 +36,9 @@ void Clip::unload() {
 	if (!_isLoaded) {
 		throw AudioException("Can't unload Clip: " + _filePath + " - it's not loaded");
 	}
-	_soundData.clear();
+	alDeleteBuffers(1, &_alBuffer);
+	alGenBuffers(1, &_alBuffer);
+	_isLoaded = false;
 }
 
 Clip::~Clip() {
@@ -57,6 +59,10 @@ bool Clip::getIsLoaded() const {
 
 Clip::Clip(std::string_view path) : _filePath(path) {
 	alCall(alGenBuffers, 1, &_alBuffer);
+}
+
+u32 Clip::getBuffer() const {
+	return _alBuffer;
 }
 
 } // namespace arch::audio

@@ -25,14 +25,10 @@ class SourcePlayer {
 	/// @brief Tells if the sound's playback has to be looped.
 	bool _isLooped = false;
 
-	/// @brief Continues playing a sound that was paused before.
-	void _continuePlaying();
-
-	/// @brief Starts playing the sound from beginning.
-	void _startFromBeginning();
+	bool _isUsed = false;
 
 	void _updateParamsFromComponent(const AudioSourceComponent& source);
-	void _loadClip(std::string_view path);
+	void _loadClip(const std::string& path);
 
 public:
 
@@ -45,6 +41,11 @@ public:
 		const AudioSourceComponent& source,
 		const scene::components::TransformComponent& transform,
 		const physics::RigidBodyComponent& moveable
+	);
+
+	void update(
+		const AudioSourceComponent& source,
+		const scene::components::TransformComponent& transform
 	);
 
 	/// @brief Copies all sound parameters from the AudioSourceComponent into this object.
@@ -64,19 +65,14 @@ public:
 	~SourcePlayer();
 
 	///@brief Stops playing the sound
-	void stopPlaying();
+	void stop();
 
 	///@brief Pauses playing the sound.
-	void pausePlaying();
+	void pause();
 
-	///@brief Rewinds the playing sound.
-	///@warning It's advised to use it only when the source is playing and
-	/// it won't be automatically removed when it ends.
-	void rewindPlaying();
+	void play();
 
-	///@brief Deletes the clip path.
-	/// Sets all parameters to default values.
-	void clean();
+	bool isUsed() const;
 };
 
 } // namespace arch::audio
