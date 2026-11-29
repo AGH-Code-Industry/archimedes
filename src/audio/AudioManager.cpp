@@ -8,8 +8,9 @@ namespace arch::audio {
 AudioManager::AudioManager(SoundBank* soundBank): _soundBank(soundBank) {
 	for (int i = 0; i < 16; i++) {
 		_sources[i].initialize(soundBank);
-		_sourceStates[i] = unused;
 	}
+	_chosenSourcesScene = createRef<ecs::ComponentPool<int>>();
+	_chosenSourcesPersistent = createRef<ecs::ComponentPool<int>>();
 	log::info("Audio system: opened audio manager");
 }
 
@@ -18,113 +19,84 @@ AudioManager::~AudioManager() {
 }
 
 int AudioManager::_findEmptyPlayer() const {
-	for (int i = 0; i < 16; i++) {
-		if (_sourceStates[i] == unused) {
+	for (i32 i = 0; i < 16; i++) {
+		if (!_sources[i].isUsed()) {
 			return i;
 		}
 	}
 	return -1;
 }
 
-void AudioManager::play() {
-	log::info("Audio system: audio manager started playing");
-	while (_isListening) {
-		for (int source = 0; source < 16; source++) {
-			switch (_sourceStates[source]) {
-				case playing:
-					if (_sources[source].run() && !_dontRemoveFinished[source]) {
-						_sourceStates[source] = stopped;
-					}
-					break;
-				case paused: _sources[source].pausePlaying(); break;
-				case stopped:
-					if (_sources[source].stopPlaying()) {
-						_sources[source].clean();
-						_sourceStates[source] = removed;
-					}
-					break;
-				default: break;
-			}
+Ref<ecs::Domain> AudioManager::_chooseDomain(bool isPersistent){
+	return isPersistent ? ecs::GlobalDomain::get() : _currentSceneDomain;
+}
+
+Ref<ecs::ComponentPool<int>> AudioManager::_chooseCpool(bool isPersistent){
+	return isPersistent ? _chosenSourcesPersistent : _chosenSourcesScene;
+}
+
+void AudioManager::_updateForDomain(bool isPersistent){
+	Ref<ecs::Domain> domain = _chooseDomain(isPersistent);
+	Ref<ecs::ComponentPool<int>> chosenSources = _chooseCpool(isPersistent);
+
+	auto sourcesView = domain->view<AudioSourceComponent>();
+	for (auto entity : sourcesView) {
+		if(chosenSources->contains(entity)){
+			_updateSource(domain, chosenSources, entity);
 		}
-		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
-	log::info("Audio system: audio manager stopped playing");
-}
-
-void AudioManager::stop() {
-	_isListening = false;
-}
-
-void AudioManager::playSource(AudioSourceComponent& source) {
-	if (source._id == -1) {
-		throw AudioException("Audio manager can't play not registered source");
+	std::vector<ecs::Entity> entitiesToRemove;
+	for (auto entity : chosenSources->entities()){
+		if(!sourcesView.contains(entity)){
+			entitiesToRemove.push_back(entity);
+		}
 	}
-	SourceState currentState = _sourceStates[source._id];
-	if (currentState == paused || currentState == assigned) {
-		_sourceStates[source._id] = playing;
+	for(auto entity : entitiesToRemove){
+		i32& sourceIndex = chosenSources->get(entity);
+		_sources[sourceIndex].stop();
+		chosenSources->removeComponent(entity);
 	}
 }
 
-void AudioManager::rewindSource(AudioSourceComponent& source) {
-	if (source._id == -1) {
-		throw AudioException("Audio manager can't play rewind registered source");
+
+void AudioManager::update(Ref<ecs::Domain> sceneDomain) {
+	if(_currentSceneDomain != sceneDomain){
+		std::vector<ecs::Entity> entitiesToRemove;
+		for (auto [entity, sourceIndex] : _chosenSourcesScene->entitiesComps()){
+			_sources[sourceIndex].stop();
+			entitiesToRemove.push_back(entity);
+		}
+		for(auto entity : entitiesToRemove){
+			_chosenSourcesScene->removeComponent(entity);
+		}
+		_currentSceneDomain = sceneDomain;
 	}
-	SourceState currentState = _sourceStates[source._id];
-	if (currentState == playing || (currentState == stopped && _dontRemoveFinished[source._id])) {
-		_sources[source._id].rewindPlaying();
-		_sourceStates[source._id] = playing;
-	}
+	_updateForDomain(true);
+	_updateForDomain(false);
 }
 
-void AudioManager::pauseSource(const AudioSourceComponent& source) {
-	if (source._id == -1) {
-		throw AudioException("Audio manager can't pause not registered source");
-	}
-	SourceState currentState = _sourceStates[source._id];
-	if (currentState == playing) {
-		_sourceStates[source._id] = paused;
-	}
+void AudioManager::_updateSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<int>> chosenSources, ecs::Entity entity){
+	
 }
 
-void AudioManager::stopSource(const AudioSourceComponent& source) {
-	if (source._id == -1) {
-		throw AudioException("Audio manager can't stop not registered source");
-	}
-	SourceState currentState = _sourceStates[source._id];
-	if (currentState == playing || currentState == paused) {
-		_sourceStates[source._id] = stopped;
-	}
-}
-
-void AudioManager::assignSource(AudioSourceComponent& source) {
-	if (source._id != -1) {
+void AudioManager::_assignSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<int>> chosenSources, ecs::Entity entity) {
+	if (chosenSources->contains(entity)){
 		throw AudioException("Audio manager can't assign already assigned source");
 	}
+
 	int index = _findEmptyPlayer();
 	if (index == -1) {
 		throw AudioException("Audio manager can't find empty source slot");
 	}
-	source._id = index;
-	_sources[index].setClipPath(source.path);
-	_sources[index].update(source);
-	_sourceStates[index] = assigned;
+
+	chosenSources->addComponent(entity, index);	
+	_updateSource(domain, chosenSources, entity);
 	log::info("Audio system: audio manager assigned Source with index {}", index);
 }
 
-void AudioManager::assignSource(
-	AudioSourceComponent& source,
-	const scene::components::TransformComponent& transform,
-	const physics::RigidBodyComponent& moveable
-) {
-	int index = _findEmptyPlayer();
-	if (index == -1) {
-		throw AudioException("Audio manager can't find empty source slot");
-	}
-	source._id = index;
-	_sources[index].setClipPath(source.path);
-	_sources[index].update(source, transform, moveable);
-	_sourceStates[index] = assigned;
-	log::info("Audio system: audio manager assigned Source with index {}", index);
+void AudioManager::play(ecs::Entity entity, bool isPersistent){
+	Ref<ecs::Domain> domain = _chooseDomain(isPersistent);
+	Ref<ecs::ComponentPool<int>> chosenSources = _chooseCpool(isPersistent);
 }
 
 void AudioManager::synchronize(ecs::Domain& domain) {
@@ -244,13 +216,6 @@ void AudioManager::setListener(
 	}
 	listener._isActive = true;
 	updateListener(listener, transform, moveable);
-}
-
-SourceState AudioManager::getState(const AudioSourceComponent& source) const {
-	if (source._id == -1) {
-		return unused;
-	}
-	return _sourceStates[source._id];
 }
 
 } // namespace arch::audio

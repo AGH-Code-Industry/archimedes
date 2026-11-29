@@ -76,6 +76,7 @@ void Engine::_initialize() {
 	_renderer->setClearColor(_engineConfig.backgroundColor);
 
 	_sceneManager = scene::SceneManager::get();
+	ecs::GlobalDomain::initialize();
 
 	_application->init();
 
@@ -86,6 +87,7 @@ void Engine::_shutdown() {
 	_application.reset();
 	font::FontDB::_singleton.reset();
 	scene::SceneManager::get()->shutdown();
+	ecs::GlobalDomain::shutdown();
 
 	log::info("Engine shutingdown");
 	glfwTerminate();

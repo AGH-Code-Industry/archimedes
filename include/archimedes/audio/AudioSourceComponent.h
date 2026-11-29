@@ -63,10 +63,6 @@ struct AudioSourceComponent {
 	///@see coneOuterGain
 	float coneOuterGain = 0.0f;
 
-	///@brief Set this to true if the SourcePlayer assigned to this
-	/// shouldn't be marked as removed after the sound ends.
-	bool dontRemoveFinished = false;
-
 private:
 	///@brief The index of the SourcePlayer assigned to this source.
 	/// If set to -1, a source isn't assigned.
