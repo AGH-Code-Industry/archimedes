@@ -95,17 +95,13 @@ struct BoundBox {
 };
 
 constexpr std::string_view fontName = "Arial";
-constexpr std::u32string_view actualLoremIpsum =
+
+static std::u32string currentText =
 	U"Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et "
 	U"dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex "
 	U"ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate velit esse cillum dolore eu fugiat "
 	U"nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit "
 	U"anim id est laborum.";
-constexpr std::u32string_view archimedesWithWordBreaks =
-	U"a\u{200b}r\u{200b}c\u{200b}h\u{200b}i\u{200b}m\u{200b}e\u{200b}d\u{200b}e\u{200b}s";
-constexpr std::u32string_view loremIpsum = archimedesWithWordBreaks;
-
-static std::u32string tekst{};
 
 void TestApp::init() {
 	auto scene = createRef<Scene>();
@@ -118,8 +114,8 @@ void TestApp::init() {
 
 	auto& camera = scene->domain().global<Camera>();
 
-	float fontSize = 0.1f;
-	float boxSize = 10 * 15.f;
+	float fontSize = 20.f;
+	float boxSize = 300.f;
 	{ // bounding box
 
 		auto texture = loadTexture("box.png", gfx::TextureFilterMode::nearest);
@@ -151,7 +147,7 @@ void TestApp::init() {
 		});
 		text::TextBuilder textBuilder;
 		auto&& c = e.addComponent<scene::components::MeshComponent>(
-			textBuilder.face(face).text(tekst).lineWidth(boxSize / fontSize).build(camera)
+			text::TextBuilder().face(face).text(currentText).lineWidth(boxSize / fontSize).build(camera)
 		);
 	}
 }
@@ -170,6 +166,7 @@ void TestApp::update() {
 	}
 
 	bool recomputeText = false;
+	bool resizeText = false;
 
 	if (input::Keyboard::arrowUp.down()) {
 		auto&& [textTransform] =
@@ -205,9 +202,13 @@ void TestApp::update() {
 	keyCodes.append_range(std::views::iota('0', '9' + 1));
 	keyCodes.push_back(' ');
 
+	auto textInput = [](const input::Key& key) {
+		return key.pressed() || key.repeat();
+	};
+
 	for (auto& keyCode : keyCodes) {
 		auto& key = input::Key::get(keyCode);
-		if (key.repeat() || key.pressed()) {
+		if (textInput(key)) {
 			recomputeText = true;
 
 			auto character = uc_tolower(keyCode);
@@ -222,13 +223,17 @@ void TestApp::update() {
 				toggleCase();
 			}
 
-			tekst += character;
+			currentText += character;
 		}
 	}
 
-	if (input::Keyboard::backspace.repeat() || input::Keyboard::backspace.pressed()) {
+	if (textInput(input::Keyboard::backspace)) {
 		recomputeText = true;
-		tekst.pop_back();
+		currentText.pop_back();
+	}
+	if (textInput(input::Keyboard::enter) || textInput(input::Keyboard::numEnter)) {
+		recomputeText = true;
+		currentText += U'\n';
 	}
 
 	if (recomputeText) {
@@ -243,21 +248,9 @@ void TestApp::update() {
 				.comps()
 				.front();
 
-		mesh = text::TextBuilder().face(face).text(tekst).lineWidth(box.size / transform.scale.x).build(camera);
-	}
+		mesh = text::TextBuilder().face(face).text(currentText).lineWidth(box.size / transform.scale.x).build(camera);
 
-	/*if (input::Keyboard::W.down()) {
-		camera.move({ 0, 1 });
 	}
-	if (input::Keyboard::A.down()) {
-		camera.move({ -1, 0 });
-	}
-	if (input::Keyboard::S.down()) {
-		camera.move({ 0, -1 });
-	}
-	if (input::Keyboard::D.down()) {
-		camera.move({ 1, 0 });
-	}*/
 
 	if (input::Keyboard::F11.pressed()) {
 		auto& window = *gfx::Renderer::getCurrent()->getWindow();

@@ -38,7 +38,6 @@ WordVertexData TextBuilder::_processText() const {
 	auto&& [wordData, vertices, indices, topLeft, bottomRight] = result;
 
 	if (_text.empty()) {
-		log::error("TextBuilder: Empty text");
 		return result;
 	} else if (!_face) {
 		log::error("TextBuilder: Face not set");
@@ -91,7 +90,6 @@ WordVertexData TextBuilder::_processText() const {
 		if (newLine) {
 			++line;
 			pos.x = 0;
-			// pos.y -= _face->metrics().lineHeight; // Y is flipped
 		}
 	};
 
