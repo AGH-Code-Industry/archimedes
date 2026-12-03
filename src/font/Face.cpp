@@ -1,4 +1,4 @@
-#include <array>
+﻿#include <array>
 #include <execution>
 #include <filesystem>
 #include <iostream>
@@ -93,12 +93,16 @@ bool Face::load() noexcept {
 			glyphData.planeBounds.right = planeBounds["right"].asFloat();
 			// flipped for unknown reason
 			glyphData.planeBounds.bottom = -planeBounds["bottom"].asFloat();
+			glyphData.planeBounds.width = glyphData.planeBounds.right - glyphData.planeBounds.left;
+			glyphData.planeBounds.height = glyphData.planeBounds.top - glyphData.planeBounds.bottom;
 
 			auto&& atlasBounds = glyph["atlasBounds"];
 			glyphData.atlasBounds.left = atlasBounds["left"].asFloat();
 			glyphData.atlasBounds.top = atlasBounds["top"].asFloat();
 			glyphData.atlasBounds.right = atlasBounds["right"].asFloat();
 			glyphData.atlasBounds.bottom = atlasBounds["bottom"].asFloat();
+			glyphData.atlasBounds.width = glyphData.atlasBounds.right - glyphData.atlasBounds.left;
+			glyphData.atlasBounds.height = glyphData.atlasBounds.top - glyphData.atlasBounds.bottom;
 
 			glyphData.width = glyphData.atlasBounds.right - glyphData.atlasBounds.left;
 			glyphData.height = glyphData.atlasBounds.bottom - glyphData.atlasBounds.top;
@@ -111,10 +115,12 @@ bool Face::load() noexcept {
 	}
 
 	for (auto&& kerning : json["kerning"]) {
-		auto [it, ignored] = _kerning.insert({
-			{ kerning["unicode1"].asUInt(), kerning["unicode2"].asUInt() },
-			kerning["advance"].asFloat()
-		 });
+		auto [it, ignored] = _kerning.insert(
+			{
+				{ kerning["unicode1"].asUInt(), kerning["unicode2"].asUInt() },
+				kerning["advance"].asFloat()
+		 }
+		);
 	}
 
 	// END loading from json
