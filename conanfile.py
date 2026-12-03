@@ -67,6 +67,9 @@ class ArchimedesConan(ConanFile):
 		self.requires('libiconv/1.19', force=True)
 		self.requires('libunistring/1.5')
 
+		# Parallel standard-library algorithms
+		self.requires('onetbb/2022.2.0')
+
 		# Vulkan SDK
 		self.requires('volk/1.3.268.0')
 		self.requires('vulkan-headers/1.4.313.0', override=True, transitive_headers=True)
