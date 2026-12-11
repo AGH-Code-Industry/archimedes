@@ -8,6 +8,7 @@ namespace arch::audio {
 void SourcePlayer::_loadClip(const std::string& path){
 	u32 alBuffer = _soundBank->getClip(path)->getBuffer();
 	alCall(alSourcei, _source, AL_BUFFER, alBuffer);
+	_clipPath = path;
 }
 
 void SourcePlayer::_updateParamsFromComponent(const AudioSourceComponent& source){
@@ -26,15 +27,16 @@ void SourcePlayer::_updateParamsFromComponent(const AudioSourceComponent& source
 
 void SourcePlayer::update(const AudioSourceComponent& source) {
 	_updateParamsFromComponent(source);
-	if(source.path != _clipPath){
+	if(source.path == _clipPath){
+		return;
+	}
+	if(getState() != SourceState::clean){
 		stop();
 		_loadClip(source.path);
-		_clipPath = source.path;
 		play();
-		if(!_isUsed){
-			_isUsed = true;
-		}
+		return;
 	}
+	_loadClip(source.path);	
 }
 
 void SourcePlayer::update(
@@ -60,10 +62,14 @@ void SourcePlayer::update(
 
 void SourcePlayer::stop() {
 	alCall(alSourceStop, _source);
-	_clipPath = "";
+
+}
+
+void SourcePlayer::clear(){
 	AudioSourceComponent defaultSource{};
+	_clipPath = defaultSource.path;
 	_updateParamsFromComponent(defaultSource);
-	_isUsed = false;
+	alCall(alSourceRewind, _source);
 }
 
 void SourcePlayer::pause() {
@@ -83,7 +89,9 @@ SourcePlayer::~SourcePlayer() {
 	alCall(alDeleteSources, 1, &_source);
 }
 
-bool SourcePlayer::isUsed() const {
-	return _isUsed;
+SourceState SourcePlayer::getState() const {
+	ALint state{};
+	alCall(alGetSourcei, _source, AL_SOURCE_STATE, &state);
+	return SourceState(state);
 }
 } // namespace arch::audio

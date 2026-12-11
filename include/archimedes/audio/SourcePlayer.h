@@ -1,11 +1,19 @@
 #pragma once
 
+#include <al.h>
 #include <archimedes/audio/AudioSourceComponent.h>
 #include <archimedes/audio/SoundBank.h>
 #include <archimedes/physics/components/RigidBodyComponent.h>
 #include <archimedes/scene/components/TransformComponent.h>
 
 namespace arch::audio {
+
+enum class SourceState : ALint {
+	clean = AL_INITIAL,
+	playing = AL_PLAYING,
+	paused = AL_PAUSED,
+	stopped = AL_STOPPED
+};
 
 /// @brief Each sound played on the game's scene has its own SourcePlayer.
 /// Each SourcePlayer controls playing a particular sound and sends needed
@@ -24,8 +32,6 @@ class SourcePlayer {
 
 	/// @brief Tells if the sound's playback has to be looped.
 	bool _isLooped = false;
-
-	bool _isUsed = false;
 
 	void _updateParamsFromComponent(const AudioSourceComponent& source);
 	void _loadClip(const std::string& path);
@@ -72,7 +78,10 @@ public:
 
 	void play();
 
-	bool isUsed() const;
+	void clear();
+
+	SourceState getState() const;
+
 };
 
 } // namespace arch::audio

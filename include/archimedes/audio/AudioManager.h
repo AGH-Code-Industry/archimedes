@@ -17,9 +17,9 @@ class AudioManager {
 	///@brief All SourcePlayers on the scene.
 	std::array<SourcePlayer, 16> _sources;
 
-	Ref<ecs::ComponentPool<int>> _chosenSourcesScene;
+	Ref<ecs::ComponentPool<i32>> _chosenSourcesScene;
 
-	Ref<ecs::ComponentPool<int>> _chosenSourcesPersistent;
+	Ref<ecs::ComponentPool<i32>> _chosenSourcesPersistent;
 
 	///@brief Listener object used for calculating relative distance and velocity.
 	/// Also controls loudness of all played sounds.
@@ -35,14 +35,15 @@ class AudioManager {
 	///@returns Index of the non-used SourcePlayer if it was found, -1 otherwise.
 	i32 _findEmptyPlayer() const;
 
-	void _assignSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<int>> chosenSources, ecs::Entity entity);
+	i32 _assignSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<i32>> chosenSources, ecs::Entity entity);
 
-	void _updateSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<int>> chosenSources, ecs::Entity entity);
+	void _updateSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<i32>> chosenSources, ecs::Entity entity, AudioSourceComponent& audioSource);
+	void _updateSource(Ref<ecs::Domain> domain, Ref<ecs::ComponentPool<i32>> chosenSources, ecs::Entity entity);
 
 	void _updateForDomain(bool isPersistent);
 
 	Ref<ecs::Domain> _chooseDomain(bool isPersistent);
-	Ref<ecs::ComponentPool<int>> _chooseCpool(bool isPersistent);
+	Ref<ecs::ComponentPool<i32>> _chooseCpool(bool isPersistent);
 
 public:
 
@@ -58,6 +59,8 @@ public:
 	void pause(ecs::Entity entity, bool isPersistent=false);
 
 	void stop(ecs::Entity entity, bool isPersistent=false);
+	SourceState getState(ecs::Entity entity, bool isPersistent=false);
+
 
 	void update(Ref<ecs::Domain> sceneDomain);
 
