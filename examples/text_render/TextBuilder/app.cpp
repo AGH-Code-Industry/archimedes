@@ -125,29 +125,33 @@ void TestApp::update() {
 	bool resizeText = false;
 
 	if (input::Keyboard::arrowUp.down()) {
+		const float mul = std::max(input::Keyboard::arrowUp.shift() * 4, 1);
 		auto&& [textTransform] =
 			scene.domain().view<scene::components::TransformComponent>(exclude<BoundBox>).comps().front();
-		textTransform.scale.x += .25;
-		textTransform.scale.y += .25;
+		textTransform.scale.x += .25 * mul;
+		textTransform.scale.y += .25 * mul;
 		resizeText = true;
 	}
 	if (input::Keyboard::arrowDown.down()) {
+		const float mul = std::max(input::Keyboard::arrowDown.shift() * 4, 1);
 		auto&& [textTransform] =
 			scene.domain().view<scene::components::TransformComponent>(exclude<BoundBox>).comps().front();
-		textTransform.scale.x -= .25;
-		textTransform.scale.y -= .25;
+		textTransform.scale.x -= .25 * mul;
+		textTransform.scale.y -= .25 * mul;
 		resizeText = true;
 	}
 
 	if (input::Keyboard::arrowRight.down()) {
+		const float mul = std::max(input::Keyboard::arrowRight.shift() * 4, 1);
 		auto&& [box, t] = scene.domain().view<BoundBox, scene::components::TransformComponent>().comps().front();
-		box.size += 1;
+		box.size += 1 * mul;
 		t.scale.x = box.size * 2;
 		resizeText = true;
 	}
 	if (input::Keyboard::arrowLeft.down()) {
+		const float mul = std::max(input::Keyboard::arrowLeft.shift() * 4, 1);
 		auto&& [box, t] = scene.domain().view<BoundBox, scene::components::TransformComponent>().comps().front();
-		box.size -= 1;
+		box.size -= 1 * mul;
 		t.scale.x = box.size * 2;
 		resizeText = true;
 	}
@@ -190,6 +194,10 @@ void TestApp::update() {
 	if (textInput(input::Keyboard::enter) || textInput(input::Keyboard::numEnter)) {
 		recomputeText = true;
 		currentText += U'\n';
+	}
+	if (textInput(input::Keyboard::tab)) {
+		recomputeText = true;
+		currentText += U'\t';
 	}
 
 	if (resizeText) {

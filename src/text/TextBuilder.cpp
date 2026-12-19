@@ -17,6 +17,9 @@ TextBuilder& TextBuilder::_setText(std::u32string&& str) {
 
 TextBuilder& TextBuilder::face(const font::Face& face) {
 	_face = std::addressof(face);
+	if (_tabWidth == -1) {
+		_tabWidth = _face->glyphData(U' ')->advance * 4;
+	}
 
 	return *this;
 }
@@ -29,6 +32,16 @@ TextBuilder& TextBuilder::camera(const Camera& camera) {
 
 TextBuilder& TextBuilder::lineWidth(float em) {
 	_lineWidth = em;
+	return *this;
+}
+
+TextBuilder& TextBuilder::tabWidth(float spaces) {
+	_tabWidth = _face->glyphData(U' ')->advance * spaces;
+	return *this;
+}
+
+TextBuilder& TextBuilder::tabWidthEm(float em) {
+	_tabWidth = em;
 	return *this;
 }
 
@@ -129,6 +142,16 @@ void writeVerticesAndIndices(
 	vertices.emplace_back(float3(dX[1], dY[1], 0) + basePos, float2(uvX[1], uvY[1]));
 }
 
+bool handleSpecialChar(float3& pos, float& inWordX, const std::u32string& text, const u32 i, const float tabWidth) {
+	switch (text[i]) {
+		case U'\t':
+			pos.x += tabWidth;
+			inWordX += tabWidth;
+			return true;
+	}
+	return false;
+}
+
 } // namespace
 
 constexpr float nan = std::numeric_limits<float>::quiet_NaN();
@@ -220,20 +243,22 @@ WordsData TextBuilder::_computeWords() const {
 			pos.x += kerning;
 			inWordX += kerning;
 
-			auto&& glyphData = _face->glyphData(_text[i]).getOr(_face->placeholder());
-			if (!glyphData.advanceOnly()) { // visible glyph
-				if (inWord && std::isnan(graphBegin)) {
-					graphBegin = pos.x - wordBegin;
-					vfirst = vertices.size();
+			if (!handleSpecialChar(pos, inWordX, _text, i, _tabWidth)) {
+				auto&& glyphData = _face->glyphData(_text[i]).getOr(_face->placeholder());
+				if (!glyphData.advanceOnly()) { // visible glyph
+					if (inWord && std::isnan(graphBegin)) {
+						graphBegin = pos.x - wordBegin;
+						vfirst = vertices.size();
+					}
+
+					writeVerticesAndIndices(vertices, indices, glyphData, inWordX);
+
+					graphPosX = pos.x + glyphData.planeBounds.right;
+					vlast = vertices.size();
 				}
-
-				writeVerticesAndIndices(vertices, indices, glyphData, inWordX);
-
-				graphPosX = pos.x + glyphData.planeBounds.right;
-				vlast = vertices.size();
+				pos.x += glyphData.advance;
+				inWordX += glyphData.advance;
 			}
-			pos.x += glyphData.advance;
-			inWordX += glyphData.advance;
 		}
 	}
 

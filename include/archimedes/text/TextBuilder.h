@@ -81,9 +81,16 @@ public:
 	/// @brief Sets camera to position text on
 	TextBuilder& camera(const Camera& camera);
 
-	/// @brief Sets maximum line width in em
-	/// @param em - maximum line width
+	/// @brief Sets maximum line width in em units
+	/// @param em - maximum line width in em units
 	TextBuilder& lineWidth(float em);
+
+	/// @brief Sets width of a tab character
+	/// @param spaces - tab width in spaces
+	TextBuilder& tabWidth(float spaces = 4);
+	/// @brief Sets width of a tab character
+	/// @param em - tab width in em units
+	TextBuilder& tabWidthEm(float em);
 
 	/// @brief Whether TextBuilder should print warnings
 	TextBuilder& warn(bool value);
@@ -124,7 +131,8 @@ private:
 	std::u32string _text = {};
 	const font::Face* _face = {};
 	const Camera* _camera = {};
-	float _lineWidth = {};
+	float _lineWidth = 0;
+	float _tabWidth = -1;
 	bool _warn = false;
 };
 
