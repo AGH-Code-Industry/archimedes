@@ -7,29 +7,36 @@
 #include <archimedes/Camera.h>
 #include <archimedes/Font.h>
 #include <archimedes/Math.h>
+#include <archimedes/ecs/Domain.h>
+#include <archimedes/scene/Entity.h>
 #include <archimedes/scene/components/MeshComponent.h>
 
 namespace arch::text {
 
-/// @brief Data of word
-/// @detail Words are assumed to start at x == 0
-struct WordData {
+/// @brief Holds geometry data of a word in em units
+struct WordGeometry {
+	/// @brief How many new-lines were before this word
+	u32 forcedNewLines = 0;
+
 	/// @brief Absolute length of word
-	float length = 0;
-	/// @brief Length of word from first glyph to the last visible glyph
+	float absLength = 0;
+	/// @brief Length of word's visible part
 	float graphLength = 0;
-	/// @brief Begin position of first graphical character
+	/// @brief Position of word's first visible glyph
 	float graphBegin = 0;
-	/// @brief Original line of word
-	u32 line = 0;
-	/// @brief Index of first glyph of word
-	u32 first{ (u32)-1 };
-	/// @brief Index of past-the-last glyph of word
-	u32 last{ (u32)-1 };
-	/// @brief Index of first vertex of word
-	u32 vfirst{ (u32)-1 };
-	/// @brief Index of past-the-last vertex of word
-	u32 vlast{ (u32)-1 };
+
+	/// @brief Word position relative to text origin
+	float2 verticesOffset = { 0, 0 };
+	/// @brief Index of word's first vertex
+	u32 vfirst = 0;
+	/// @brief Index past-the-last word's last vertex
+	u32 vlast = 0;
+};
+
+/// @brief Holds indexes of word's glyphs in text
+struct WordGlyphIndexes {
+	u32 first = 0;
+	u32 last = 0;
 };
 
 struct VertexData {
@@ -39,85 +46,74 @@ struct VertexData {
 	float2 texCoords{};
 };
 
-/// @brief Return result of TextBuilder
-struct WordVertexData {
-	std::vector<WordData> wordData;
+/// @brief Data of text divided into words
+struct WordsData {
+	/// @brief Words geometry data
+	std::vector<WordGeometry> geometryData;
+	/// @brief Words glyph indexes
+	std::vector<WordGlyphIndexes> glyphIndexes;
+	/// @brief Words vertices
 	std::vector<VertexData> vertices;
+	/// @brief Words indices
 	std::vector<u32> indices;
-	float3 topLeft{};
-	float3 bottomRight{};
 };
 
-/// @brief Helper class for rendering text
+/// @brief Helper class for creating text
+/// @details Meant to be used in chains
 class TextBuilder {
 public:
 	/// @brief Sets text
 	/// @param str - text to set
 	template<class C>
-	TextBuilder& text(std::basic_string_view<C> str) &;
+	TextBuilder& text(std::basic_string_view<C> str);
 	/// @brief Sets text
 	/// @param str - text to set
 	template<class C>
-	TextBuilder& text(const std::basic_string<C>& str) &;
+	TextBuilder& text(const std::basic_string<C>& str);
 	/// @brief Sets text
 	/// @param str - text to set
 	template<class C>
-	TextBuilder& text(const C* str) &;
+	TextBuilder& text(const C* str);
 
 	/// @brief Sets face of text
-	/// @param camera
-	TextBuilder& face(const font::Face& face) &;
+	TextBuilder& face(const font::Face& face);
 
-	TextBuilder& lineWidth(float em) & {
-		_lineWidth = em;
-		return *this;
-	}
+	/// @brief Sets camera to position text on
+	TextBuilder& camera(const Camera& camera);
 
-	/// @brief Sets text
-	/// @param str - text to set
-	template<class C>
-	TextBuilder&& text(std::basic_string_view<C> str) &&;
-	/// @brief Sets text
-	/// @param str - text to set
-	template<class C>
-	TextBuilder&& text(const std::basic_string<C>& str) &&;
-	/// @brief Sets text
-	/// @param str - text to set
-	template<class C>
-	TextBuilder&& text(const C* str) &&;
+	/// @brief Sets maximum line width in em
+	/// @param em - maximum line width
+	TextBuilder& lineWidth(float em);
 
-	/// @brief Sets face of text
-	/// @param camera
-	TextBuilder&& face(const font::Face& face) &&;
+	/// @brief Whether TextBuilder should print warnings
+	TextBuilder& warn(bool value);
 
-	TextBuilder&& lineWidth(float em) && {
-		_lineWidth = em;
-		return std::move(*this);
-	}
+	/// @brief Computes MeshComponent for given WordsData
+	scene::components::MeshComponent computeFor(WordsData& data) const;
+	/// @brief Computes MeshComponent for WordsData of given entity
+	scene::components::MeshComponent computeFor(ecs::Domain& domain, const ecs::Entity entity) const;
+	/// @brief Computes MeshComponent for WordsData of given entity
+	scene::components::MeshComponent computeFor(scene::Entity entity) const;
 
-	TextBuilder& warnWhenExceeds(bool value) & {
-		_warn = value;
-		return *this;
-	}
-
-	TextBuilder&& warnWhenExceeds(bool value) && {
-		_warn = value;
-		return std::move(*this);
-	}
-
-	/// @brief Builds MeshComponent of set text
-	/// @param camera - camera to position text on
-	scene::components::MeshComponent build(const Camera& camera);
+	/// @brief Builds MeshComponent and WordsData of set text
+	std::tuple<scene::components::MeshComponent, WordsData> build();
+	/// @brief Builds MeshComponent and WordsData for given entity
+	void buildTo(ecs::Domain& domain, const ecs::Entity entity);
+	/// @brief Builds MeshComponent and WordsData for given entity
+	void buildTo(scene::Entity entity);
+	/// @brief Builds MeshComponent for given entity, based on existing WordData
+	void buildOff(ecs::Domain& domain, const ecs::Entity entity);
+	/// @brief Builds MeshComponent for given entity, based on existing WordData
+	void buildOff(scene::Entity entity);
 
 private:
 
-	TextBuilder& _setText(std::u32string&& str) &;
-	TextBuilder&& _setText(std::u32string&& str) &&;
+	TextBuilder& _setText(std::u32string&& str);
 
 	// divides text into words and computes vertices
-	WordVertexData _processText() const;
+	WordsData _computeWords() const;
 	// breaks text
-	void _lineBreak(WordVertexData& data) const;
+	void _layoutWordsAndBreakLines(WordsData& data) const;
 
 	// returns text as unicode integers
 	const uint32_t* _textUC() const { return reinterpret_cast<const uint32_t*>(_text.c_str()); }
@@ -127,6 +123,7 @@ private:
 
 	std::u32string _text = {};
 	const font::Face* _face = {};
+	const Camera* _camera = {};
 	float _lineWidth = {};
 	bool _warn = false;
 };

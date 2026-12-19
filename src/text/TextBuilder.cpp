@@ -9,33 +9,133 @@
 
 namespace arch::text {
 
-TextBuilder& TextBuilder::_setText(std::u32string&& str) & {
+TextBuilder& TextBuilder::_setText(std::u32string&& str) {
 	_text = std::move(str);
 
 	return *this;
 }
 
-TextBuilder&& TextBuilder::_setText(std::u32string&& str) && {
-	_text = std::move(str);
-
-	return std::move(*this);
-}
-
-TextBuilder& TextBuilder::face(const font::Face& face) & {
-	_face = &face;
+TextBuilder& TextBuilder::face(const font::Face& face) {
+	_face = std::addressof(face);
 
 	return *this;
 }
 
-TextBuilder&& TextBuilder::face(const font::Face& face) && {
-	_face = &face;
+TextBuilder& TextBuilder::camera(const Camera& camera) {
+	_camera = std::addressof(camera);
 
-	return std::move(*this);
+	return *this;
 }
 
-WordVertexData TextBuilder::_processText() const {
-	WordVertexData result;
-	auto&& [wordData, vertices, indices, topLeft, bottomRight] = result;
+TextBuilder& TextBuilder::lineWidth(float em) {
+	_lineWidth = em;
+	return *this;
+}
+
+TextBuilder& TextBuilder::warn(bool value) {
+	_warn = value;
+	return *this;
+}
+
+scene::components::MeshComponent TextBuilder::computeFor(WordsData& data) const {
+	scene::components::MeshComponent mesh{};
+
+	if (!_camera && _warn) {
+		log::warn("TextBuilder: camera is not set");
+		return mesh;
+	}
+
+	_layoutWordsAndBreakLines(data);
+
+	mesh.mesh = asset::mesh::Mesh::create<text::VertexData>(data.vertices, data.indices);
+	mesh.pipeline = gfx::Renderer::getCurrent()->getPipelineManager()->create(
+		{ .vertexShaderPath = "shaders/vertex_default.glsl",
+		  .fragmentShaderPath = "shaders/text/fragment_atlas.glsl",
+		  .textures = { _face->atlasTexture() },
+		  .buffers = { _camera->buffer() } }
+	);
+	return mesh;
+}
+
+scene::components::MeshComponent TextBuilder::computeFor(ecs::Domain& domain, const ecs::Entity entity) const {
+	return computeFor(domain.getComponent<WordsData>(entity));
+}
+
+scene::components::MeshComponent TextBuilder::computeFor(scene::Entity entity) const {
+	return computeFor(entity.getComponent<WordsData>());
+}
+
+std::tuple<scene::components::MeshComponent, WordsData> TextBuilder::build() {
+	std::tuple<scene::components::MeshComponent, WordsData> result{};
+	auto&& [mesh, data] = result;
+
+	data = _computeWords();
+	mesh = computeFor(data);
+
+	return result;
+}
+
+void TextBuilder::buildTo(ecs::Domain& domain, const ecs::Entity entity) {
+	auto& mesh = domain.addComponent<scene::components::MeshComponent>(entity);
+	auto& words = domain.addComponent<WordsData>(entity);
+	std::tie(mesh, words) = build();
+}
+
+void TextBuilder::buildTo(scene::Entity entity) {
+	auto& mesh = entity.addComponent<scene::components::MeshComponent>();
+	auto& words = entity.addComponent<WordsData>();
+	std::tie(mesh, words) = build();
+}
+
+void TextBuilder::buildOff(ecs::Domain& domain, const ecs::Entity entity) {
+	if (auto wordsOpt = domain.tryGetComponent<WordsData>(entity)) {
+		domain.addComponent<scene::components::MeshComponent>(entity) = computeFor(wordsOpt);
+	} else if (_warn) {
+		log::warn("TextBuilder: entity {:v} does not have WordsData component", entity);
+	}
+}
+
+void TextBuilder::buildOff(scene::Entity entity) {
+	if (auto wordsOpt = entity.getComponentOpt<WordsData>()) {
+		entity.addComponent<scene::components::MeshComponent>() = computeFor(wordsOpt);
+	} else if (_warn) {
+		log::warn("TextBuilder: entity {:v} does not have WordsData component", entity.handle());
+	}
+}
+
+namespace {
+
+void writeVerticesAndIndices(
+	std::vector<VertexData>& vertices,
+	std::vector<u32>& indices,
+	const font::GlyphData& glyphData,
+	const float inWordX
+) {
+	const float dX[] = { 0.f, -glyphData.planeBounds.width };
+	const float dY[] = { 0.f, glyphData.planeBounds.height };
+	const float uvX[] = { glyphData.uv.first.x, glyphData.uv.second.x };
+	const float uvY[] = { glyphData.uv.first.y, glyphData.uv.second.y };
+
+	const u32 indicesDelta = vertices.size();
+	for (auto&& i : { 2u, 0u, 1u, 3u, 2u, 1u }) {
+		indices.push_back(i + indicesDelta);
+	}
+
+	const auto basePos = -float3(glyphData.planeBounds.left + inWordX, glyphData.planeBounds.top, 0);
+
+	vertices.emplace_back(float3(dX[0], dY[0], 0) + basePos, float2(uvX[0], uvY[0]));
+	vertices.emplace_back(float3(dX[1], dY[0], 0) + basePos, float2(uvX[1], uvY[0]));
+	vertices.emplace_back(float3(dX[0], dY[1], 0) + basePos, float2(uvX[0], uvY[1]));
+	vertices.emplace_back(float3(dX[1], dY[1], 0) + basePos, float2(uvX[1], uvY[1]));
+}
+
+} // namespace
+
+constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+
+WordsData TextBuilder::_computeWords() const {
+	WordsData result;
+	auto&& [geometryData, glyphIndexes, vertices, indices] = result;
 
 	if (_text.empty()) {
 		return result;
@@ -52,38 +152,39 @@ WordVertexData TextBuilder::_processText() const {
 	u32_possible_linebreaks(_textUC(), len, "UTF-32", linebreaks.data());
 
 	float3 pos = {};
-	float inWordX = {};
 	float graphPosX = 0;
+	u32 line = 0;
+	bool inWord = false;
+	float inWordX = {};
 
-	u32 indicesIdx = 0;
 	float wordBegin = 0;
-	constexpr float nan = std::numeric_limits<float>::quiet_NaN();
 	float graphBegin = nan;
+
 	u32 vfirst = 0;
 	u32 vlast = 0;
 
-	u32 line = 0;
-	bool inWord = false;
-
 	auto startWord = [&](u32 startIdx) {
 		inWord = true;
+		inWordX = 0;
 		wordBegin = pos.x;
 		graphPosX = pos.x;
 		graphBegin = nan;
 		vfirst = 0;
 		vlast = 0;
-		wordData.emplace_back(0.f, 0.f, 0.f, line, startIdx);
+
+		geometryData.emplace_back().forcedNewLines = line;
+		glyphIndexes.emplace_back().first = startIdx;
 	};
 	auto endWord = [&](bool newLine, u32 endIdx) {
 		if (inWord) {
-			auto& currentWordData = wordData.back();
-			currentWordData.length = pos.x - wordBegin;
-			currentWordData.graphLength = graphPosX - wordBegin;
-			currentWordData.last = endIdx;
-			currentWordData.graphBegin = graphBegin;
-			currentWordData.vfirst = vfirst;
-			currentWordData.vlast = vlast;
-			inWordX = 0;
+			auto& geometry = geometryData.back();
+			geometry.absLength = pos.x - wordBegin;
+			geometry.graphLength = graphPosX - wordBegin;
+			geometry.graphBegin = graphBegin;
+			geometry.vfirst = vfirst;
+			geometry.vlast = vlast;
+
+			glyphIndexes.back().last = endIdx;
 
 			inWord = false;
 		}
@@ -104,7 +205,6 @@ WordVertexData TextBuilder::_processText() const {
 				++i;
 			}
 		} else {
-			auto& currentWordData = wordData.back();
 			if (linebreak == UC_BREAK_POSSIBLE) {
 				endWord(false, i);
 			}
@@ -116,44 +216,24 @@ WordVertexData TextBuilder::_processText() const {
 				continue;
 			}
 
-			auto kerning = i == 0 ? 0.f : _face->kerning(_text[i - 1], _text[i]);
-
-			auto&& glyphData = _face->glyphData(_text[i]).getOr(_face->placeholder());
+			const auto kerning = i == 0 ? 0.f : _face->kerning(_text[i - 1], _text[i]);
 			pos.x += kerning;
 			inWordX += kerning;
 
-			if (!glyphData.advanceOnly()) {
+			auto&& glyphData = _face->glyphData(_text[i]).getOr(_face->placeholder());
+			if (!glyphData.advanceOnly()) { // visible glyph
 				if (inWord && std::isnan(graphBegin)) {
 					graphBegin = pos.x - wordBegin;
 					vfirst = vertices.size();
 				}
 
-				auto basePos = -(/*pos + */ float3(glyphData.planeBounds.left + inWordX, glyphData.planeBounds.top, 0));
+				writeVerticesAndIndices(vertices, indices, glyphData, inWordX);
 
-				float dX[] = { 0.f, -glyphData.planeBounds.width /* / _face->resolution()*/ };
-				float dY[] = { 0.f, glyphData.planeBounds.height /*/ _face->resolution()*/ };
-				float uvX[] = { glyphData.uv.first.x, glyphData.uv.second.x };
-				float uvY[] = { glyphData.uv.first.y, glyphData.uv.second.y };
-
-				vertices.emplace_back(float3(dX[0], dY[0], 0) + basePos, float2(uvX[0], uvY[0]));
-				vertices.emplace_back(float3(dX[1], dY[0], 0) + basePos, float2(uvX[1], uvY[0]));
-				vertices.emplace_back(float3(dX[0], dY[1], 0) + basePos, float2(uvX[0], uvY[1]));
-				vertices.emplace_back(float3(dX[1], dY[1], 0) + basePos, float2(uvX[1], uvY[1]));
-
-				const auto indicesDelta = 4 * indicesIdx;
-				for (auto&& i : { 2u, 0u, 1u, 3u, 2u, 1u }) {
-					indices.push_back(i + indicesDelta);
-				}
-
-				++indicesIdx;
-				pos.x += glyphData.advance;
-				inWordX += glyphData.advance;
-				graphPosX = pos.x - glyphData.advance + glyphData.planeBounds.right /*/ _face->resolution()*/;
+				graphPosX = pos.x + glyphData.planeBounds.right;
 				vlast = vertices.size();
-			} else {
-				pos.x += glyphData.advance;
-				inWordX += glyphData.advance;
 			}
+			pos.x += glyphData.advance;
+			inWordX += glyphData.advance;
 		}
 	}
 
@@ -162,87 +242,49 @@ WordVertexData TextBuilder::_processText() const {
 	return result;
 }
 
-void TextBuilder::_lineBreak(WordVertexData& data) const {
-	if (true) {
-		u32 lineDelta = 0;
-		float currX = 0;
-		const float lineHeight = _face->metrics().lineHeight;
-
-		float lineWidthLeft = _lineWidth;
-		bool ignoreNewLineIfExceeds = false;
-		for (auto&& [i, word] : data.wordData | std::views::enumerate) {
-			if (ignoreNewLineIfExceeds) {
-				ignoreNewLineIfExceeds = false;
-				if (data.wordData[i - 1].last != word.first) {
-					--lineDelta;
-				}
-			}
-			const bool exceedsLine = _lineWidth < word.graphLength;
-			if (lineWidthLeft < word.graphLength && !exceedsLine) {
-				currX = 0;
-				if (data.wordData[i - 1].last == word.first) {
-					++lineDelta;
-				}
-				lineWidthLeft = _lineWidth;
-			} else if (exceedsLine) {
-				if (_warn) {
-					log::warn(
-						"TextBuilder: word [{}; {}) exceeded line width ({:.3f} > {:.3f})",
-						word.first,
-						word.last,
-						word.graphLength,
-						_lineWidth
-					);
-				}
-
-				currX = 0;
-				if (lineWidthLeft != _lineWidth) {
-					lineWidthLeft = _lineWidth;
-					if (data.wordData[i - 1].last == word.first) {
-						++lineDelta;
-					}
-				}
-				ignoreNewLineIfExceeds = true;
-			}
-			if (i != 0 && data.wordData[i - 1].last != word.first) {
-				currX = 0;
-				lineWidthLeft = _lineWidth;
-			}
-
-			const auto vBegin = data.vertices.begin() + word.vfirst;
-			const auto vEnd = data.vertices.begin() + word.vlast;
-			auto vs = std::vector<const VertexData*>(
-				std::from_range,
-				std::ranges::subrange(vBegin, vEnd) | std::views::transform([](auto&& x) { return &x; })
-			);
-			for (auto&& v : std::ranges::subrange(vBegin, vEnd)) {
-				v.position.x -= currX /*+ word.graphBegin*/;
-				v.position.y += lineHeight * (lineDelta + word.line);
-			}
-
-			lineWidthLeft -= word.length;
-			currX += word.length;
-
-			// lineDelta += wordExceededLineWidth;
-		}
+void TextBuilder::_layoutWordsAndBreakLines(WordsData& data) const {
+	if (data.geometryData.empty()) {
+		return;
+	} else if (_warn && std::abs(_lineWidth) < 1e-5f) {
+		log::warn("TextBuilder: lineWidth ({}) is {} to 0.0", _lineWidth, _lineWidth == 0.f ? "equal" : "close");
 	}
-}
 
-scene::components::MeshComponent TextBuilder::build(const Camera& camera) {
-	scene::components::MeshComponent result;
+	const float lineHeight = _face->metrics().lineHeight;
+	u32 addedLines = 0;
+	float currX = 0;
 
-	auto data = _processText();
-	_lineBreak(data);
+	for (const auto&& [i, geometry] : data.geometryData | std::views::enumerate) {
+		if (i != 0 && data.geometryData[i - 1].forcedNewLines != geometry.forcedNewLines) {
+			currX = 0;
+		}
 
-	result.mesh = asset::mesh::Mesh::create<text::VertexData>(data.vertices, data.indices);
-	result.pipeline = gfx::Renderer::getCurrent()->getPipelineManager()->create(
-		{ .vertexShaderPath = "shaders/vertex_default.glsl",
-		  .fragmentShaderPath = "shaders/text/fragment_atlas.glsl",
-		  .textures = { _face->atlasTexture() },
-		  .buffers = { camera.buffer() } }
-	);
+		if (currX != 0 && currX + geometry.graphLength > _lineWidth) {
+			++addedLines;
+			currX = 0;
+		}
 
-	return result;
+		if (_warn && geometry.graphLength > _lineWidth) {
+			log::warn(
+				"TextBuilder: word [{}; {}) exceeded line width ({:.3f} > {:.3f})",
+				data.glyphIndexes[i].first,
+				data.glyphIndexes[i].last,
+				geometry.graphLength,
+				_lineWidth
+			);
+		}
+
+		const auto begin = data.vertices.begin() + geometry.vfirst;
+		const auto end = data.vertices.begin() + geometry.vlast;
+		const auto deltaY = lineHeight * float(geometry.forcedNewLines + addedLines);
+		for (auto& vertex : std::ranges::subrange(begin, end)) {
+			vertex.position -= float3(geometry.verticesOffset, 0);
+			vertex.position.x -= currX;
+			vertex.position.y += deltaY;
+		}
+		geometry.verticesOffset = { -currX, deltaY };
+
+		currX += geometry.absLength;
+	}
 }
 
 } // namespace arch::text

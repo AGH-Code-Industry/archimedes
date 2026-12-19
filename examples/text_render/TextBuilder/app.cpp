@@ -13,8 +13,6 @@
 #include <archimedes/scene/Components.h>
 #include <unicase.h>
 #include <unictype.h>
-#include <unilbrk.h>
-#include <unistr.h>
 
 using namespace arch;
 
@@ -48,48 +46,6 @@ Ref<asset::mesh::Mesh> defaultMesh() {
 	);
 }
 
-Ref<gfx::Texture> loadTexture(std::string_view filename, gfx::TextureFilterMode filterMode) {
-	auto renderer = gfx::Renderer::getCurrent();
-
-	int ignored;
-	int width;
-	int height;
-	stbi_set_flip_vertically_on_load(false);
-	// load texture from file
-	u8* loadedTextureData = stbi_load(filename.data(), &width, &height, &ignored, STBI_rgb_alpha);
-
-	if (!loadedTextureData) {
-		log::error("{}: file '{}' not found", __func__, filename);
-		throw std::runtime_error(std::format("{}: file '{}' not found", __func__, filename));
-	}
-
-	auto textureData = std::vector<Color>(width * height);
-	// copy the texture and normalize RBGA
-	std::for_each(
-		std::execution::par_unseq,
-		textureData.begin(),
-		textureData.end(),
-		[begin = textureData.data(), &loadedTextureData](Color& color) {
-			const auto i = &color - begin;
-			color.r = loadedTextureData[4 * i + 0] / 255.f;
-			color.g = loadedTextureData[4 * i + 1] / 255.f;
-			color.b = loadedTextureData[4 * i + 2] / 255.f;
-			color.a = loadedTextureData[4 * i + 3] / 255.f;
-		}
-	);
-	std::ranges::reverse(textureData);
-	stbi_image_free(loadedTextureData);
-
-	return renderer->getTextureManager()->createTexture2D(
-		width,
-		height,
-		textureData.data(),
-		gfx::GraphicsFormat::rgba32f,
-		gfx::TextureWrapMode::repeat,
-		filterMode
-	);
-}
-
 struct BoundBox {
 	float size;
 };
@@ -110,7 +66,8 @@ void TestApp::init() {
 	auto&& fontDB = font::FontDB::get();
 	auto& face = fontDB[fontName]->regular()->assure();
 
-	auto& window = *gfx::Renderer::getCurrent()->getWindow();
+	auto& renderer = *gfx::Renderer::getCurrent();
+	auto& window = *renderer.getWindow();
 
 	auto& camera = scene->domain().global<Camera>();
 
@@ -118,12 +75,13 @@ void TestApp::init() {
 	float boxSize = 300.f;
 	{ // bounding box
 
-		auto texture = loadTexture("box.png", gfx::TextureFilterMode::nearest);
+		Color color = { 1, 0, 0, 1 };
+		auto texture = renderer.getTextureManager()->createTexture2D(1, 1, &color);
 
 		auto e = scene->newEntity();
 		auto& box = e.addComponent<BoundBox>(boxSize);
 		auto&& t = e.addComponent<scene::components::TransformComponent>({
-			{ -500.f, 200, 0.f },
+			{ -window.size().x / 2, 200, 0.f },
 			{ 0.f, 0.f, 0.f, 0.f },
 			{ box.size * 2, 10000.f, 0.f }
 		   });
@@ -141,14 +99,12 @@ void TestApp::init() {
 	{ // text
 		auto e = scene->newEntity();
 		auto&& t = e.addComponent<scene::components::TransformComponent>({
-			{ -500.f, window.size().y / 2 - 100.f, 0.f },
+			{ -window.size().x / 2, window.size().y / 2 - 100.f, 0.f },
 			{ 0.f, 0.f, 0.f, 1.f },
 			{ fontSize, fontSize, 0.f }
 		});
-		text::TextBuilder textBuilder;
-		auto&& c = e.addComponent<scene::components::MeshComponent>(
-			text::TextBuilder().face(face).text(currentText).lineWidth(boxSize / fontSize).build(camera)
-		);
+
+		text::TextBuilder().face(face).text(currentText).lineWidth(boxSize / fontSize).camera(camera).buildTo(e);
 	}
 }
 
@@ -173,27 +129,27 @@ void TestApp::update() {
 			scene.domain().view<scene::components::TransformComponent>(exclude<BoundBox>).comps().front();
 		textTransform.scale.x += .25;
 		textTransform.scale.y += .25;
-		recomputeText = true;
+		resizeText = true;
 	}
 	if (input::Keyboard::arrowDown.down()) {
 		auto&& [textTransform] =
 			scene.domain().view<scene::components::TransformComponent>(exclude<BoundBox>).comps().front();
 		textTransform.scale.x -= .25;
 		textTransform.scale.y -= .25;
-		recomputeText = true;
+		resizeText = true;
 	}
 
 	if (input::Keyboard::arrowRight.down()) {
 		auto&& [box, t] = scene.domain().view<BoundBox, scene::components::TransformComponent>().comps().front();
 		box.size += 1;
 		t.scale.x = box.size * 2;
-		recomputeText = true;
+		resizeText = true;
 	}
 	if (input::Keyboard::arrowLeft.down()) {
 		auto&& [box, t] = scene.domain().view<BoundBox, scene::components::TransformComponent>().comps().front();
 		box.size -= 1;
 		t.scale.x = box.size * 2;
-		recomputeText = true;
+		resizeText = true;
 	}
 
 	auto keyCodes = std::vector<int>();
@@ -236,20 +192,37 @@ void TestApp::update() {
 		currentText += U'\n';
 	}
 
-	if (recomputeText) {
+	if (resizeText) {
 		auto&& fontDB = font::FontDB::get();
 		auto& face = fontDB[fontName]->regular()->assure();
 
 		auto&& [box] = scene.domain().view<BoundBox>().comps().front();
 
-		auto&& [transform, mesh] =
+		auto&& [transform, mesh, data] =
 			scene.domain()
-				.view<scene::components::TransformComponent, scene::components::MeshComponent>(exclude<BoundBox>)
+				.view<scene::components::TransformComponent, scene::components::MeshComponent, text::WordsData>()
 				.comps()
 				.front();
 
-		mesh = text::TextBuilder().face(face).text(currentText).lineWidth(box.size / transform.scale.x).build(camera);
+		mesh = text::TextBuilder().face(face).lineWidth(box.size / transform.scale.x).camera(camera).computeFor(data);
+	} else if (recomputeText) {
+		auto&& fontDB = font::FontDB::get();
+		auto& face = fontDB[fontName]->regular()->assure();
 
+		auto&& [box] = scene.domain().view<BoundBox>().comps().front();
+
+		auto&& [transform, mesh, data] =
+			scene.domain()
+				.view<scene::components::TransformComponent, scene::components::MeshComponent, text::WordsData>()
+				.comps()
+				.front();
+
+		std::tie(mesh, data) = text::TextBuilder()
+								   .face(face)
+								   .lineWidth(box.size / transform.scale.x)
+								   .text(currentText)
+								   .camera(camera)
+								   .build();
 	}
 
 	if (input::Keyboard::F11.pressed()) {
