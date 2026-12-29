@@ -98,6 +98,11 @@ public:
 	/// @param em - additional line spacing
 	TextBuilder& lineSpacing(float em);
 
+	/// @brief Sets path to a fragment shader
+	/// @detail Specified shader needs to support MSDF atlases
+	/// @param path - path to fragment shader
+	TextBuilder& fragmentShader(std::string_view path = "shaders/text/fragment_atlas.glsl");
+
 	/// @brief Whether TextBuilder should print warnings, false by default
 	TextBuilder& warn(bool value);
 
@@ -137,6 +142,7 @@ private:
 	std::u32string _text = {};
 	const font::Face* _face = {};
 	const Camera* _camera = {};
+	std::string _fragmentShaderPath = "shaders/text/fragment_atlas.glsl";
 	float _lineWidth = 0;
 	float _tabWidth = -1;
 	float _lineSpacing = 0;

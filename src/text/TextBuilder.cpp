@@ -50,6 +50,11 @@ TextBuilder& TextBuilder::lineSpacing(float em) {
 	return *this;
 }
 
+TextBuilder& TextBuilder::fragmentShader(std::string_view path) {
+	_fragmentShaderPath = path;
+	return *this;
+}
+
 TextBuilder& TextBuilder::warn(bool value) {
 	_warn = value;
 	return *this;
@@ -68,7 +73,7 @@ scene::components::MeshComponent TextBuilder::computeFor(WordsData& data) const 
 	mesh.mesh = asset::mesh::Mesh::create<gfx::VertexData>(data.vertices, data.indices);
 	mesh.pipeline = gfx::Renderer::getCurrent()->getPipelineManager()->create(
 		{ .vertexShaderPath = "shaders/vertex_default.glsl",
-		  .fragmentShaderPath = "shaders/text/fragment_atlas.glsl",
+		  .fragmentShaderPath = _fragmentShaderPath,
 		  .textures = { _face->atlasTexture() },
 		  .buffers = { _camera->buffer() } }
 	);
