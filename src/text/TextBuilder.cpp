@@ -65,7 +65,7 @@ scene::components::MeshComponent TextBuilder::computeFor(WordsData& data) const 
 
 	_layoutWordsAndBreakLines(data);
 
-	mesh.mesh = asset::mesh::Mesh::create<text::VertexData>(data.vertices, data.indices);
+	mesh.mesh = asset::mesh::Mesh::create<gfx::VertexData>(data.vertices, data.indices);
 	mesh.pipeline = gfx::Renderer::getCurrent()->getPipelineManager()->create(
 		{ .vertexShaderPath = "shaders/vertex_default.glsl",
 		  .fragmentShaderPath = "shaders/text/fragment_atlas.glsl",
@@ -124,7 +124,7 @@ void TextBuilder::buildOff(scene::Entity entity) {
 namespace {
 
 void writeVerticesAndIndices(
-	std::vector<VertexData>& vertices,
+	std::vector<gfx::VertexData>& vertices,
 	std::vector<u32>& indices,
 	const font::GlyphData& glyphData,
 	const float inWordX

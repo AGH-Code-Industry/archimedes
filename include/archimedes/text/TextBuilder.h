@@ -8,6 +8,7 @@
 #include <archimedes/Font.h>
 #include <archimedes/Math.h>
 #include <archimedes/ecs/Domain.h>
+#include <archimedes/gfx/Vertex.h>
 #include <archimedes/scene/Entity.h>
 #include <archimedes/scene/components/MeshComponent.h>
 
@@ -41,13 +42,6 @@ struct WordGlyphIndexes {
 	u32 last = 0;
 };
 
-struct VertexData {
-	/// @brief Vertex screen position
-	float3 position{};
-	/// @brief Vertex UV position
-	float2 texCoords{};
-};
-
 /// @brief Data of text divided into words
 struct WordsData {
 	/// @brief Words geometry data
@@ -55,7 +49,7 @@ struct WordsData {
 	/// @brief Words glyph indexes
 	std::vector<WordGlyphIndexes> glyphIndexes;
 	/// @brief Words vertices
-	std::vector<VertexData> vertices;
+	std::vector<gfx::VertexData> vertices;
 	/// @brief Words indices
 	std::vector<u32> indices;
 };
