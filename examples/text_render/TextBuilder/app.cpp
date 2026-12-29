@@ -59,6 +59,8 @@ static std::u32string currentText =
 	U"nulla pariatur. Excepteur sint occaecat cupidatat non proident, sunt in culpa qui officia deserunt mollit "
 	U"anim id est laborum.";
 
+constexpr float lineSpacing = 0.16;
+
 void TestApp::init() {
 	auto scene = createRef<Scene>();
 	scene::SceneManager::get()->changeScene(scene);
@@ -104,7 +106,13 @@ void TestApp::init() {
 			{ fontSize, fontSize, 0.f }
 		});
 
-		text::TextBuilder().face(face).text(currentText).lineWidth(boxSize / fontSize).camera(camera).buildTo(e);
+		text::TextBuilder()
+			.face(face)
+			.text(currentText)
+			.lineWidth(boxSize / fontSize)
+			.camera(camera)
+			.lineSpacing(lineSpacing)
+			.buildTo(e);
 	}
 }
 
@@ -162,8 +170,8 @@ void TestApp::update() {
 	keyCodes.append_range(std::views::iota('0', '9' + 1));
 	keyCodes.push_back(' ');
 
-	auto textInput = [](const input::Key& key) {
-		return key.pressed() || key.repeat();
+	auto textInput = [](const input::Key& key, const input::KeyState keyState = input::KeyState::down) {
+		return (key.pressed() || key.repeat()) && key.has(keyState);
 	};
 
 	for (auto& keyCode : keyCodes) {
@@ -193,7 +201,11 @@ void TestApp::update() {
 	}
 	if (textInput(input::Keyboard::enter) || textInput(input::Keyboard::numEnter)) {
 		recomputeText = true;
-		currentText += U'\n';
+		if (textInput(input::Keyboard::enter, input::KeyState::shift)) {
+			currentText += U'\v';
+		} else {
+			currentText += U'\n';
+		}
 	}
 	if (textInput(input::Keyboard::tab)) {
 		recomputeText = true;
@@ -212,7 +224,12 @@ void TestApp::update() {
 				.comps()
 				.front();
 
-		mesh = text::TextBuilder().face(face).lineWidth(box.size / transform.scale.x).camera(camera).computeFor(data);
+		mesh = text::TextBuilder()
+				   .face(face)
+				   .lineWidth(box.size / transform.scale.x)
+				   .camera(camera)
+				   .lineSpacing(lineSpacing)
+				   .computeFor(data);
 	} else if (recomputeText) {
 		auto&& fontDB = font::FontDB::get();
 		auto& face = fontDB[fontName]->regular()->assure();
@@ -230,6 +247,7 @@ void TestApp::update() {
 								   .lineWidth(box.size / transform.scale.x)
 								   .text(currentText)
 								   .camera(camera)
+								   .lineSpacing(lineSpacing)
 								   .build();
 	}
 

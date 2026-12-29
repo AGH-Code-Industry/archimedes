@@ -45,6 +45,11 @@ TextBuilder& TextBuilder::tabWidthEm(float em) {
 	return *this;
 }
 
+TextBuilder& TextBuilder::lineSpacing(float em) {
+	_lineSpacing = em;
+	return *this;
+}
+
 TextBuilder& TextBuilder::warn(bool value) {
 	_warn = value;
 	return *this;
@@ -179,6 +184,7 @@ WordsData TextBuilder::_computeWords() const {
 	u32 line = 0;
 	bool inWord = false;
 	float inWordX = {};
+	float newLineSpacing = {};
 
 	float wordBegin = 0;
 	float graphBegin = nan;
@@ -195,12 +201,15 @@ WordsData TextBuilder::_computeWords() const {
 		vfirst = 0;
 		vlast = 0;
 
-		geometryData.emplace_back().forcedNewLines = line;
+		auto& newGeometryData = geometryData.emplace_back();
+		newGeometryData.forcedNewLines = line;
+		newGeometryData.additionalLineSpacing = newLineSpacing;
+
 		glyphIndexes.emplace_back().first = startIdx;
 	};
-	auto endWord = [&](bool newLine, u32 endIdx) {
+	auto endWord = [&](char32_t newLine, u32 endIdx) {
+		auto& geometry = geometryData.back();
 		if (inWord) {
-			auto& geometry = geometryData.back();
 			geometry.absLength = pos.x - wordBegin;
 			geometry.graphLength = graphPosX - wordBegin;
 			geometry.graphBegin = graphBegin;
@@ -212,6 +221,9 @@ WordsData TextBuilder::_computeWords() const {
 			inWord = false;
 		}
 		if (newLine) {
+			if (newLine == U'\n') {
+				newLineSpacing += _lineSpacing;
+			}
 			++line;
 			pos.x = 0;
 		}
@@ -222,7 +234,7 @@ WordsData TextBuilder::_computeWords() const {
 	for (auto i = 0uz; i != len; ++i) {
 		const auto linebreak = linebreaks[i];
 		if (linebreak == UC_BREAK_MANDATORY || linebreak == UC_BREAK_CR_BEFORE_LF) {
-			endWord(true, i);
+			endWord(_text[i], i);
 
 			if (linebreak == UC_BREAK_CR_BEFORE_LF) {
 				++i;
@@ -300,7 +312,7 @@ void TextBuilder::_layoutWordsAndBreakLines(WordsData& data) const {
 
 		const auto begin = data.vertices.begin() + geometry.vfirst;
 		const auto end = data.vertices.begin() + geometry.vlast;
-		const auto deltaY = lineHeight * float(geometry.forcedNewLines + addedLines);
+		const auto deltaY = lineHeight * (float(geometry.forcedNewLines + addedLines) + geometry.additionalLineSpacing);
 		for (auto& vertex : std::ranges::subrange(begin, end)) {
 			vertex.position -= float3(geometry.verticesOffset, 0);
 			vertex.position.x -= currX;

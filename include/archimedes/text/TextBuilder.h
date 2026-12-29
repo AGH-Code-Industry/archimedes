@@ -17,6 +17,8 @@ namespace arch::text {
 struct WordGeometry {
 	/// @brief How many new-lines were before this word
 	u32 forcedNewLines = 0;
+	/// @brief Additional line spacing in em units
+	float additionalLineSpacing = 0;
 
 	/// @brief Absolute length of word
 	float absLength = 0;
@@ -58,6 +60,11 @@ struct WordsData {
 	std::vector<u32> indices;
 };
 
+/// @brief Stores
+struct Text {
+	std::u32string text;
+};
+
 /// @brief Helper class for creating text
 /// @details Meant to be used in chains
 class TextBuilder {
@@ -92,7 +99,12 @@ public:
 	/// @param em - tab width in em units
 	TextBuilder& tabWidthEm(float em);
 
-	/// @brief Whether TextBuilder should print warnings
+	/// @brief Sets additional line spacing in em units
+	/// @details This spacing is applied to lines separated by '\n' character
+	/// @param em - additional line spacing
+	TextBuilder& lineSpacing(float em);
+
+	/// @brief Whether TextBuilder should print warnings, false by default
 	TextBuilder& warn(bool value);
 
 	/// @brief Computes MeshComponent for given WordsData
@@ -133,6 +145,7 @@ private:
 	const Camera* _camera = {};
 	float _lineWidth = 0;
 	float _tabWidth = -1;
+	float _lineSpacing = 0;
 	bool _warn = false;
 };
 
